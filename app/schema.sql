@@ -47,3 +47,11 @@ CREATE TABLE IF NOT EXISTS cto (
 );
 CREATE INDEX IF NOT EXISTS ix_ponto_status ON ponto(status);
 CREATE INDEX IF NOT EXISTS ix_evento_ponto ON evento_status(ponto_id, quando);
+-- Sprint 4 (02/12/2026): anotação do operador no ponto (perfil consulta só lê).
+CREATE TABLE IF NOT EXISTS anotacao (
+  id        INTEGER PRIMARY KEY,
+  ponto_id  INTEGER NOT NULL REFERENCES ponto(id),
+  usuario_id INTEGER REFERENCES usuario(id),
+  texto     TEXT NOT NULL,
+  quando    TEXT NOT NULL
+);

@@ -1,5 +1,16 @@
 {% extends "base.html" %}
-{% block titulo %}{{ p.nome }}{% endblock %}
+{% block titulo %}{{ p.nome }}<section class="ficha" aria-label="Anotações">
+  <h2>Anotações da equipe</h2>
+  {% if pode_anotar %}
+  <form method="post" action="{{ url_for('detalhe.anotar', ponto_id=p.id) }}" class="linha">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input name="texto" maxlength="500" placeholder="Ex.: equipe a caminho; ONU reiniciada" required style="flex:1">
+    <button class="peq">Registrar</button>
+  </form>
+  {% else %}<p class="meta">Perfil consulta: somente leitura.</p>{% endif %}
+  {% for n in notas %}<p class="meta"><b>{{ n.quando.replace('T', ' ')[:16] }}</b> · {{ n.nome or '—' }}: {{ n.texto }}</p>{% else %}<p class="vazio">Nenhuma anotação.</p>{% endfor %}
+</section>
+{% endblock %}
 {% block conteudo %}
 <p class="meta"><a href="{{ url_for('painel.inicio') }}">← Painel</a></p>
 <section class="det-topo">
@@ -21,7 +32,24 @@
   </section>
   <section class="ficha" aria-label="Rota da fibra">
     <h2>Rota da fibra</h2>
-    {% if svg %}
+    {% if tracado %}
+    <svg class="rota" viewBox="0 0 {{ mapa.w }} {{ mapa.h }}" role="img" aria-label="Rota pelo traçado dos cabos até a {{ tracado.olt }}">
+      {% for f in mapa.fundo %}<polyline points="{{ f }}" fill="none" stroke="#c9cfd8" stroke-width="1.5"/>{% endfor %}
+      <polyline points="{{ mapa.rota }}" fill="none" stroke="#1d5fbf" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="{{ mapa.olt[0] }}" cy="{{ mapa.olt[1] }}" r="9" class="no OLT"/>
+      <circle cx="{{ mapa.cto[0] }}" cy="{{ mapa.cto[1] }}" r="7" class="no CTO"/>
+      <circle cx="{{ mapa.ponto[0] }}" cy="{{ mapa.ponto[1] }}" r="8" class="no PONTO"/>
+      <line x1="14" y1="{{ mapa.h - 12 }}" x2="{{ 14 + mapa.escala_px }}" y2="{{ mapa.h - 12 }}" stroke="#333" stroke-width="3"/>
+      <text x="14" y="{{ mapa.h - 18 }}">{{ mapa.escala_txt }}</text>
+    </svg>
+    <p class="meta">● OLT (azul-escuro) · ● CTO (laranja) · ● ponto (vermelho) · linha azul: caminho pelos cabos do KMZ; cinza: cabos vizinhos.</p>
+    <ol class="trechos">
+      {% for s in tracado.passos %}<li>{% if s.k == 'caixa' %}<b>{{ s.t }}</b> {{ s.n }}{% else %}{{ s.n }}{% if s.t %} ({{ s.t }}){% endif %} — {{ s.m }} m{% endif %}</li>{% endfor %}
+      <li><b>OLT</b> {{ tracado.olt }}</li>
+    </ol>
+    <p class="meta">Pelo traçado dos cabos: <b>{{ tracado.metros }} m</b> até a {{ tracado.olt }} (em linha reta: {{ tracado.linha_reta_m }} m).
+      {% if p.cto and tracado.cto != p.cto %}<b>Atenção:</b> a CTO cadastrada ({{ p.cto }}) não está no KMZ; foi usada a mais próxima ({{ tracado.cto }}).{% endif %}</p>
+    {% elif svg %}
     <svg class="rota" viewBox="0 0 {{ svg.w }} {{ svg.h }}" role="img" aria-label="Rota OLT, CTO e ponto">
       <polyline points="{{ svg.pts }}" fill="none" stroke="#1d5fbf" stroke-width="4" stroke-dasharray="10 6"/>
       {% for n in rota.nos %}
@@ -50,5 +78,16 @@
     {% endfor %}</tbody>
   </table>
   {% else %}<p class="vazio">Nenhuma queda registrada.</p>{% endif %}
+</section>
+<section class="ficha" aria-label="Anotações">
+  <h2>Anotações da equipe</h2>
+  {% if pode_anotar %}
+  <form method="post" action="{{ url_for('detalhe.anotar', ponto_id=p.id) }}" class="linha">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input name="texto" maxlength="500" placeholder="Ex.: equipe a caminho; ONU reiniciada" required style="flex:1">
+    <button class="peq">Registrar</button>
+  </form>
+  {% else %}<p class="meta">Perfil consulta: somente leitura.</p>{% endif %}
+  {% for n in notas %}<p class="meta"><b>{{ n.quando.replace('T', ' ')[:16] }}</b> · {{ n.nome or '—' }}: {{ n.texto }}</p>{% else %}<p class="vazio">Nenhuma anotação.</p>{% endfor %}
 </section>
 {% endblock %}

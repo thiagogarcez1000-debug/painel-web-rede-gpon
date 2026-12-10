@@ -3,9 +3,10 @@ Sprint 3, implementado em 15/11/2026. A rota usa as posições cadastradas: OLT 
 import math
 from datetime import datetime
 
-from flask import Blueprint, abort, render_template
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .auth import login_obrigatorio
+from .auth import login_obrigatorio, registrar
+from . import rede as rede_mod
 from .db import conectar
 from .painel import TIPOS, _minutos
 
@@ -63,6 +64,19 @@ def svg_rota(r, largura=560, altura=300, margem=36):
     return {"w": largura, "h": altura, "pts": " ".join(f'{n["x"]},{n["y"]}' for n in r["nos"])}
 
 
+def rota_tracado(p):
+    """Sprint 4 (02/12/2026): rota pelos cabos do KMZ, quando dados/rede.geojson existe e o ponto tem posição."""
+    if p["lat"] is None:
+        return None, None
+    rede = rede_mod.carregar(current_app.config["REDE_GEOJSON"])
+    if rede is None:
+        return None, None
+    rt = rede.rota(p["lat"], p["lon"], p["cto"] or "")
+    if rt is None:
+        return None, None
+    return rt, rede_mod.svg(rt, rede.vizinhanca(rt["coords"]))
+
+
 def carregar(ponto_id):
     p = conectar().execute("""SELECT p.*, o.nome AS olt, o.lat AS olt_lat, o.lon AS olt_lon, c.lat AS cto_lat, c.lon AS cto_lon
                               FROM ponto p LEFT JOIN olt o ON o.id = p.olt_id LEFT JOIN cto c ON c.nome = p.cto
@@ -77,12 +91,36 @@ def carregar(ponto_id):
 def ponto(ponto_id):
     p = carregar(ponto_id)
     r = rota(p)
-    return render_template("detalhe.html", p=p, tipos=TIPOS, quedas=quedas(ponto_id), rota=r, svg=svg_rota(r),
-                           min_no_status=_minutos(p["desde"]))
+    rt, mapa = rota_tracado(p)
+    return render_template("detalhe.html", p=p, tipos=TIPOS, quedas=quedas(ponto_id), rota=r, svg=None if rt else svg_rota(r),
+                           tracado=rt, mapa=mapa, min_no_status=_minutos(p["desde"]), notas=anotacoes(ponto_id),
+                           pode_anotar=g.usuario["perfil"] in ("admin", "operador"))
+
+
+def anotacoes(ponto_id):
+    return conectar().execute("""SELECT a.texto, a.quando, u.nome FROM anotacao a LEFT JOIN usuario u ON u.id = a.usuario_id
+                                 WHERE a.ponto_id = ? ORDER BY a.quando DESC LIMIT 20""", (ponto_id,)).fetchall()
+
+
+@bp.route("/ponto/<int:ponto_id>/anotacao", methods=["POST"])
+@login_obrigatorio("admin", "operador")
+def anotar(ponto_id):
+    """Sprint 4: operador registra o que fez ou viu (ex.: 'equipe a caminho'). Perfil consulta recebe 403."""
+    carregar(ponto_id)
+    texto = request.form.get("texto", "").strip()[:500]
+    if texto:
+        db = conectar()
+        db.execute("INSERT INTO anotacao (ponto_id, usuario_id, texto, quando) VALUES (?, ?, ?, ?)",
+                   (ponto_id, g.usuario["id"], texto, datetime.now().isoformat(timespec="seconds")))
+        db.commit()
+        registrar("anotacao", texto[:80], ponto_id)
+        flash("Anotação registrada.")
+    return redirect(url_for("detalhe.ponto", ponto_id=ponto_id))
 
 
 @bp.route("/api/ponto/<int:ponto_id>")
 @login_obrigatorio()
 def api_ponto(ponto_id):
     p = carregar(ponto_id)
-    return {"id": p["id"], "nome": p["nome"], "status": p["status"], "quedas": quedas(ponto_id), "rota": rota(p)}
+    return {"id": p["id"], "nome": p["nome"], "status": p["status"], "quedas": quedas(ponto_id), "rota": rota(p),
+            "rota_tracado": rota_tracado(p)[0]}
