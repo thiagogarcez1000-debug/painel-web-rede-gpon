@@ -14,7 +14,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 def create_app(teste_config=None):
     app = Flask(__name__)
     cfg = {"BANCO": str(RAIZ / "dados" / "painel.sqlite"), "SECRET_KEY": None,
-           "INTERVALO_ATUALIZACAO_SEG": 30}
+           "INTERVALO_ATUALIZACAO_SEG": 30,
+           "REDE_GEOJSON": str(RAIZ / "dados" / "rede.geojson"), "SESSAO_INATIVA_MIN": 30, "SESSAO_MAX_HORAS": 12,
+           "COOKIE_SEGURO": False, "CSRF": True}
     arq = RAIZ / "config.json"                       # só no servidor; fora do Git
     if arq.exists():
         cfg.update({k: v for k, v in json.loads(arq.read_text(encoding="utf-8")).items() if k in cfg})
@@ -22,7 +24,8 @@ def create_app(teste_config=None):
         cfg.update(teste_config)
     if not cfg["SECRET_KEY"] or str(cfg["SECRET_KEY"]).startswith("<"):
         cfg["SECRET_KEY"] = os.environ.get("PAINEL_SECRET_KEY") or secrets.token_hex(32)
-    app.config.update(cfg, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+    app.config.update(cfg, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                      SESSION_COOKIE_SECURE=bool(cfg["COOKIE_SEGURO"]))   # True quando houver HTTPS
 
     db.criar_tabelas(app.config["BANCO"])
     app.teardown_appcontext(db.fechar)
