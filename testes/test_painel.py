@@ -16,7 +16,7 @@ SENHA = "senha-de-teste-123"
 @pytest.fixture()
 def app(tmp_path):
     banco = str(tmp_path / "t.sqlite")
-    a = create_app({"BANCO": banco, "SECRET_KEY": "teste"})
+    a = create_app({"BANCO": banco, "SECRET_KEY": "teste", "CSRF": False})
     importar.gravar(banco, importar.ficticios())
     with a.app_context():
         for login, perfil in (("adm", "admin"), ("op", "operador"), ("con", "consulta")):
